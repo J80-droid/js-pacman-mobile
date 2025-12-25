@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <radialGradient id="pacGradient" cx="30%" cy="30%" r="70%">
+      <stop offset="0%" style="stop-color:#FFE066"/>
+      <stop offset="100%" style="stop-color:#facc15"/>
+    </radialGradient>
+  </defs>
+  <!-- PAC-MAN body -->
+  <path d="M50 5
+    A 45 45 0 1 1 50 95
+    A 45 45 0 1 1 50 5
+    L 50 50
+    L 85 25
+    A 45 45 0 0 0 85 75
+    L 50 50
+    Z" fill="url(#pacGradient)"/>
+  <!-- Eye -->
+  <circle cx="50" cy="25" r="6" fill="#0a0a0f"/>
+</svg>

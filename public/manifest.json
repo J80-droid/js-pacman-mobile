@@ -1,0 +1,22 @@
+{
+    "name": "J's PAC-MAN",
+    "short_name": "PAC-MAN",
+    "description": "A modern PAC-MAN game with 10 unique levels",
+    "start_url": "/",
+    "display": "standalone",
+    "orientation": "portrait",
+    "background_color": "#0a0a0f",
+    "theme_color": "#facc15",
+    "icons": [
+        {
+            "src": "/favicon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ],
+    "categories": [
+        "games",
+        "entertainment"
+    ]
+}

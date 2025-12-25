@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>J's PAC-MAN 𓅃 - Single File Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            touch-action: manipulation; /* Prevents zoom on mobile tap */
+            overscroll-behavior: none;
+        }
+        #game-container {
+            transform-origin: top center;
+        }
+    </style>
+</head>
+<body class="bg-black flex flex-col items-center justify-center min-h-screen font-mono p-2 sm:p-4 overflow-hidden">
+    
+    <header class="text-center mb-4">
+        <h1 class="text-3xl sm:text-5xl font-bold text-yellow-400 tracking-widest" style="text-shadow: 2px 2px 4px #f59e0b;">
+            J´s PAC-MAN 𓅃
+        </h1>
+    </header>
+
+    <div class="w-full flex justify-center">
+        <div id="game-container">
+            <canvas id="game-canvas" class="bg-black"></canvas>
+            
+            <div id="controls" class="w-full mt-4 text-center">
+                <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-lg mb-2 px-2 text-white">
+                    <span class="text-left">SCORE: <span id="score">0</span></span>
+                    <span class="text-right">HIGH SCORE: <span id="high-score">0</span></span>
+                    <span class="text-left">LEVEL: <span id="level">1</span></span>
+                    <span class="text-right">LIVES: <span id="lives">3</span></span>
+                </div>
+                <div class="h-8 my-2 flex items-center justify-center">
+                    <p id="message" class="text-2xl"></p>
+                </div>
+                <button id="game-button" class="px-4 py-2 rounded bg-yellow-400 text-black font-bold hover:bg-yellow-500 transition-colors">Start Game</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+    // --- CONSTANTS ---
+    const TILE_SIZE = 20;
+    const PACMAN_SPEED = 2;
+    const GHOST_SPEED = 1.5;
+    const GHOST_FRIGHTENED_SPEED = 1;
+    const FRIGHTENED_DURATION = 8000;
+
+    const COLORS = {
+        dot: '#fde047',
+        powerPellet: '#fde047',
+        pacman: '#facc15',
+        ghosts: {
+            blinky: '#ef4444',
+            pinky: '#f472b6',
+            inky: '#60a5fa',
+            clyde: '#f97316',
+        },
+        frightenedGhost: '#2563eb',
+    };
+    
+    const LEVEL_WALL_COLORS = ['#1e40af', '#5b21b6', '#047857', '#9f1239', '#854d0e'];
+
+    const BOARD_LAYOUT = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],[1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],[1,3,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,3,1],[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],[1,0,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,0,1],[1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],[1,1,1,1,0,1,1,1,2,1,2,1,1,1,0,1,1,1,1],[2,2,2,1,0,1,2,2,2,2,2,2,2,1,0,1,2,2,2],[1,1,1,1,0,1,2,1,1,4,1,1,2,1,0,1,1,1,1],[0,0,0,0,0,2,2,1,5,5,5,1,2,2,0,0,0,0,0],[1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1],[2,2,2,1,0,1,2,2,2,2,2,2,2,1,0,1,2,2,2],[1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1],[1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],[1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],[1,3,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,3,1],[1,1,0,1,0,1,0,1,1,1,1,1,0,1,0,1,0,1,1],[1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],[1,0,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,0,1],[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+    
+    const BOARD_WIDTH = BOARD_LAYOUT[0].length * TILE_SIZE;
+    const BOARD_HEIGHT = BOARD_LAYOUT.length * TILE_SIZE;
+
+    // --- DOM ELEMENTS ---
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const gameContainer = document.getElementById('game-container');
+    const scoreEl = document.getElementById('score');
+    const highScoreEl = document.getElementById('high-score');
+    const livesEl = document.getElementById('lives');
+    const levelEl = document.getElementById('level');
+    const messageEl = document.getElementById('message');
+    const gameButton = document.getElementById('game-button');
+
+    canvas.width = BOARD_WIDTH;
+    canvas.height = BOARD_HEIGHT;
+    canvas.style.borderColor = LEVEL_WALL_COLORS[0];
+
+    // --- GAME STATE ---
+    let gameState = 'start';
+    let score = 0;
+    let highScore = parseInt(localStorage.getItem('pacmanHighScore') || '0', 10);
+    let lives = 3;
+    let level = 1;
+    let scorePopups = [];
+    let board = [];
+    let pacman = {};
+    let ghosts = [];
+    let requestedDirection = 'STOP';
+    let frightenedTimer = null;
+    let totalDots = 0;
+    let eatenDots = 0;
+    let ghostEatenPoints = 200;
+    let gameLoopId = null;
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    const initialPacmanPosition = { x: 9 * TILE_SIZE, y: 16 * TILE_SIZE };
+    const initialGhostsData = [
+        { name: 'blinky', startPosition: { x: 9 * TILE_SIZE, y: 8 * TILE_SIZE } },
+        { name: 'pinky', startPosition: { x: 9 * TILE_SIZE, y: 10 * TILE_SIZE } },
+        { name: 'inky', startPosition: { x: 8 * TILE_SIZE, y: 10 * TILE_SIZE } },
+        { name: 'clyde', startPosition: { x: 10 * TILE_SIZE, y: 10 * TILE_SIZE } },
+    ];
+
+    // --- GAME LOGIC FUNCTIONS ---
+
+    const updateUI = () => {
+        scoreEl.textContent = score;
+        highScoreEl.textContent = highScore;
+        livesEl.textContent = lives;
+        levelEl.textContent = level;
+        messageEl.textContent = '';
+        messageEl.className = 'text-2xl';
+        gameButton.style.display = 'inline-block';
+
+        switch (gameState) {
+            case 'start':
+                gameButton.textContent = 'Start Game';
+                break;
+            case 'playing':
+                gameButton.textContent = 'Pause';
+                break;
+            case 'paused':
+                gameButton.textContent = 'Resume';
+                messageEl.textContent = 'PAUSED';
+                messageEl.classList.add('text-yellow-400');
+                break;
+            case 'dying':
+                gameButton.style.display = 'none';
+                messageEl.textContent = 'GET READY!';
+                messageEl.classList.add('text-yellow-400');
+                break;
+            case 'levelComplete':
+                gameButton.style.display = 'none';
+                messageEl.textContent = `LEVEL ${level} COMPLETE!`;
+                messageEl.classList.add('text-green-500');
+                break;
+            case 'gameOver':
+                gameButton.textContent = 'Play Again';
+                messageEl.textContent = 'GAME OVER';
+                messageEl.classList.add('text-red-500');
+                break;
+        }
+    };
+
+    const isWall = (x, y, forPacman = true) => {
+        if (x < 0 || x >= board[0].length || y < 0 || y >= board.length) return true;
+        const tile = board[y][x];
+        if (forPacman) return tile === 1 || tile === 4 || tile === 5;
+        return tile === 1; // Ghosts can pass through ghost house door
+    };
+
+    const resetCharacterPositions = () => {
+        pacman.position = { ...initialPacmanPosition };
+        pacman.direction = 'STOP';
+        requestedDirection = 'STOP';
+        ghosts.forEach(ghost => {
+            ghost.position = { ...ghost.startPosition };
+            ghost.mode = 'SCATTER';
+            ghost.direction = 'STOP';
+        });
+    };
+
+    const resetLevel = (isNewGame = false) => {
+        if (frightenedTimer) clearTimeout(frightenedTimer.timerId);
+        frightenedTimer = null;
+        
+        board = JSON.parse(JSON.stringify(BOARD_LAYOUT));
+        totalDots = board.flat().filter(tile => tile === 0 || tile === 3).length;
+        eatenDots = 0;
+
+        pacman = {
+            position: { ...initialPacmanPosition },
+            direction: 'STOP',
+            speed: PACMAN_SPEED,
+            animationTimer: 0,
+        };
+        ghosts = initialGhostsData.map(g => ({
+            ...g,
+            position: { ...g.startPosition },
+            color: COLORS.ghosts[g.name],
+            direction: 'STOP',
+            speed: GHOST_SPEED,
+            mode: 'SCATTER',
+            animationTimer: Math.random() * 100,
+        }));
+        
+        if (isNewGame) {
+            setScore(0);
+            lives = 3;
+            level = 1;
+        }
+        
+        canvas.style.borderColor = LEVEL_WALL_COLORS[(level - 1) % LEVEL_WALL_COLORS.length];
+        updateUI();
+    };
+
+    const setScore = (newScore) => {
+        score = newScore;
+        if (score > highScore) {
+            highScore = score;
+            localStorage.setItem('pacmanHighScore', highScore.toString());
+        }
+        updateUI();
+    };
+
+    const handleDeath = () => {
+        if (gameState !== 'playing') return;
+
+        setGameState('dying');
+        lives--;
+        updateUI();
+
+        setTimeout(() => {
+            if (lives <= 0) {
+                setGameState('gameOver');
+            } else {
+                resetCharacterPositions();
+                setGameState('playing');
+            }
+        }, 2000);
+    };
+
+    const setGameState = (newState) => {
+        gameState = newState;
+        if (gameState === 'playing' && !gameLoopId) {
+            gameLoopId = requestAnimationFrame(gameLoop);
+        } else if (gameState !== 'playing' && gameLoopId) {
+            cancelAnimationFrame(gameLoopId);
+            gameLoopId = null;
+        }
+        updateUI();
+    };
+
+    const draw = () => {
+        ctx.clearRect(0, 0, BOARD_WIDTH, BOARD_HEIGHT);
+        const wallColor = LEVEL_WALL_COLORS[(level - 1) % LEVEL_WALL_COLORS.length];
+        for (let y = 0; y < board.length; y++) {
+            for (let x = 0; x < board[y].length; x++) {
+                const tile = board[y][x];
+                if (tile === 1) {
+                    ctx.fillStyle = wallColor;
+                    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                } else if (tile === 0) {
+                    ctx.fillStyle = COLORS.dot;
+                    ctx.beginPath();
+                    ctx.arc(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, TILE_SIZE / 8, 0, 2 * Math.PI);
+                    ctx.fill();
+                } else if (tile === 3) {
+                    ctx.fillStyle = COLORS.powerPellet;
+                    ctx.beginPath();
+                    ctx.arc(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, TILE_SIZE / 3, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+            }
+        }
+        
+        const pacmanBobOffset = pacman.direction === 'STOP' ? 0 : Math.sin(pacman.animationTimer / 4) * 2;
+        const mouthAngle = pacman.direction === 'STOP' ? 0.1 * Math.PI : (0.5 + Math.sin(pacman.animationTimer / 4) * 0.5) * 0.25 * Math.PI;
+        ctx.save();
+        ctx.translate(pacman.position.x + TILE_SIZE / 2, pacman.position.y + TILE_SIZE / 2 + pacmanBobOffset);
+        if (pacman.direction === 'RIGHT' || pacman.direction === 'STOP') ctx.rotate(0);
+        if (pacman.direction === 'DOWN') ctx.rotate(0.5 * Math.PI);
+        if (pacman.direction === 'LEFT') ctx.rotate(Math.PI);
+        if (pacman.direction === 'UP') ctx.rotate(1.5 * Math.PI);
+        ctx.fillStyle = COLORS.pacman;
+        ctx.beginPath();
+        ctx.arc(0, 0, TILE_SIZE / 2 - 2, mouthAngle, 2 * Math.PI - mouthAngle);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ghosts.forEach(ghost => drawGhost(ghost));
+        
+        ctx.font = 'bold 16px "Courier New", Courier, monospace';
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        scorePopups.forEach(popup => {
+            ctx.fillText(popup.value.toString(), popup.position.x + TILE_SIZE / 2, popup.position.y + TILE_SIZE / 2);
+        });
+    };
+
+    const drawGhost = (ghost) => {
+        const TILE_MID = TILE_SIZE / 2;
+        const GHOST_RADIUS = TILE_MID - 2;
+        const bobOffset = Math.sin(ghost.animationTimer / 6) * 2;
+        const yPos = ghost.position.y + bobOffset;
+
+        if (ghost.mode === 'EATEN') {
+            const eyeX1 = ghost.position.x + TILE_MID - 5;
+            const eyeX2 = ghost.position.x + TILE_MID + 5;
+            const eyeY = yPos + TILE_MID - 3;
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(eyeX1, eyeY, 4, 0, Math.PI * 2);
+            ctx.arc(eyeX2, eyeY, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#000';
+            let pupilOffsetX = 0, pupilOffsetY = 0;
+            if(ghost.direction === 'LEFT') pupilOffsetX = -2;
+            if(ghost.direction === 'RIGHT') pupilOffsetX = 2;
+            if(ghost.direction === 'UP') pupilOffsetY = -2;
+            if(ghost.direction === 'DOWN') pupilOffsetY = 2;
+            ctx.beginPath();
+            ctx.arc(eyeX1 + pupilOffsetX, eyeY + pupilOffsetY, 1.5, 0, Math.PI * 2);
+            ctx.arc(eyeX2 + pupilOffsetX, eyeY + pupilOffsetY, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+            return;
+        }
+
+        const isFrightened = ghost.mode === 'FRIGHTENED';
+        let isFrightenedFlashing = false;
+        if (isFrightened && frightenedTimer) {
+            const timeElapsed = Date.now() - frightenedTimer.startTime;
+            if (FRIGHTENED_DURATION - timeElapsed < 3000) {
+                isFrightenedFlashing = Math.floor(ghost.animationTimer / 10) % 2 === 0;
+            }
+        }
+        ctx.fillStyle = isFrightened ? (isFrightenedFlashing ? 'white' : COLORS.frightenedGhost) : ghost.color;
+        
+        ctx.beginPath();
+        ctx.arc(ghost.position.x + TILE_MID, yPos + TILE_MID, GHOST_RADIUS, Math.PI, 0);
+        const bottomY = yPos + TILE_SIZE - 2;
+        ctx.lineTo(ghost.position.x + TILE_SIZE - 2, bottomY);
+        for(let i = 0; i < 3; i++){
+            const x = ghost.position.x + TILE_SIZE - 2 - (i * TILE_SIZE / 3);
+            const peak = (i % 2 === 0) ? -4 : 4;
+            ctx.quadraticCurveTo(x - (TILE_SIZE/6), bottomY + peak, x - (TILE_SIZE/3), bottomY);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = 'white';
+        const eyeX1 = ghost.position.x + TILE_MID - 5;
+        const eyeX2 = ghost.position.x + TILE_MID + 5;
+        const eyeY = yPos + TILE_MID - 3;
+        ctx.beginPath();
+        ctx.arc(eyeX1, eyeY, 4, 0, Math.PI * 2);
+        ctx.arc(eyeX2, eyeY, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isFrightened) {
+            ctx.strokeStyle = isFrightenedFlashing ? COLORS.frightenedGhost : 'white';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            const mouthY = eyeY + 6;
+            ctx.moveTo(eyeX1 - 2, mouthY);
+            for(let i = 0; i < 3; i++){
+                const x = eyeX1 - 2 + (i * 6);
+                const peak = (i % 2 === 0) ? 2 : -2;
+                ctx.lineTo(x + 3, mouthY + peak);
+            }
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = '#000';
+            let pupilOffsetX = 0, pupilOffsetY = 0;
+            if(ghost.direction === 'LEFT') pupilOffsetX = -2;
+            if(ghost.direction === 'RIGHT') pupilOffsetX = 2;
+            if(ghost.direction === 'UP') pupilOffsetY = -2;
+            if(ghost.direction === 'DOWN') pupilOffsetY = 2;
+            ctx.beginPath();
+            ctx.arc(eyeX1 + pupilOffsetX, eyeY + pupilOffsetY, 1.5, 0, Math.PI * 2);
+            ctx.arc(eyeX2 + pupilOffsetX, eyeY + pupilOffsetY, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    };
+
+    const update = () => {
+        pacman.animationTimer++;
+        const currentGridX = Math.round(pacman.position.x / TILE_SIZE);
+        const currentGridY = Math.round(pacman.position.y / TILE_SIZE);
+        const onGridCenter = (Math.abs(pacman.position.x - currentGridX * TILE_SIZE) < pacman.speed) && (Math.abs(pacman.position.y - currentGridY * TILE_SIZE) < pacman.speed);
+
+        const canMove = (direction, x, y) => {
+            const isTunnelRow = (y === 10 || y === 9);
+            switch (direction) {
+                case 'UP': return !isWall(x, y - 1);
+                case 'DOWN': return !isWall(x, y + 1);
+                case 'LEFT': return !isWall(x - 1, y) || (isTunnelRow && x === 0);
+                case 'RIGHT': return !isWall(x + 1, y) || (isTunnelRow && x === board[0].length - 1);
+                default: return true;
+            }
+        };
+
+        if (onGridCenter) {
+            pacman.position.x = currentGridX * TILE_SIZE;
+            pacman.position.y = currentGridY * TILE_SIZE;
+            const tile = board[currentGridY]?.[currentGridX];
+            if (tile === 0 || tile === 3) {
+                if (tile === 0) setScore(score + 10);
+                else {
+                    setScore(score + 50);
+                    ghostEatenPoints = 200;
+                    ghosts.forEach(g => { if (g.mode !== 'EATEN') g.mode = 'FRIGHTENED' });
+                    if (frightenedTimer) clearTimeout(frightenedTimer.timerId);
+                    const startTime = Date.now();
+                    const timerId = setTimeout(() => {
+                        ghosts.forEach(g => { if (g.mode === 'FRIGHTENED') g.mode = 'SCATTER' });
+                        frightenedTimer = null;
+                    }, FRIGHTENED_DURATION);
+                    frightenedTimer = { timerId, startTime };
+                }
+                board[currentGridY][currentGridX] = 2;
+                eatenDots++;
+            }
+            if (canMove(requestedDirection, currentGridX, currentGridY)) pacman.direction = requestedDirection;
+            if (!canMove(pacman.direction, currentGridX, currentGridY)) pacman.direction = 'STOP';
+        }
+
+        if (pacman.direction !== 'STOP') {
+            if (pacman.direction === 'UP') pacman.position.y -= pacman.speed;
+            if (pacman.direction === 'DOWN') pacman.position.y += pacman.speed;
+            if (pacman.direction === 'LEFT') pacman.position.x -= pacman.speed;
+            if (pacman.direction === 'RIGHT') pacman.position.x += pacman.speed;
+        }
+
+        if (pacman.position.x >= BOARD_WIDTH) pacman.position.x = -TILE_SIZE;
+        else if (pacman.position.x <= -TILE_SIZE) pacman.position.x = BOARD_WIDTH;
+
+        ghosts.forEach(ghost => {
+            if (gameState !== 'playing') return; // Don't move ghosts if not playing
+            ghost.animationTimer++;
+            if (ghost.mode === 'EATEN') return;
+            const ghostGridX = Math.round(ghost.position.x / TILE_SIZE);
+            const ghostGridY = Math.round(ghost.position.y / TILE_SIZE);
+            ghost.speed = ghost.mode === 'FRIGHTENED' ? GHOST_FRIGHTENED_SPEED : GHOST_SPEED;
+            const onGhostGridCenter = (Math.abs(ghost.position.x - ghostGridX * TILE_SIZE) < ghost.speed) && (Math.abs(ghost.position.y - ghostGridY * TILE_SIZE) < ghost.speed);
+
+            if (onGhostGridCenter) {
+                ghost.position.x = ghostGridX * TILE_SIZE;
+                ghost.position.y = ghostGridY * TILE_SIZE;
+                const possibleDirections = [];
+                const isTunnelRow = ghostGridY === 10 || ghostGridY === 9;
+                if (!isWall(ghostGridX, ghostGridY - 1, false) && ghost.direction !== 'DOWN') possibleDirections.push('UP');
+                if (!isWall(ghostGridX, ghostGridY + 1, false) && ghost.direction !== 'UP') possibleDirections.push('DOWN');
+                if ((!isWall(ghostGridX - 1, ghostGridY, false) || (isTunnelRow && ghostGridX === 0)) && ghost.direction !== 'RIGHT') possibleDirections.push('LEFT');
+                if ((!isWall(ghostGridX + 1, ghostGridY, false) || (isTunnelRow && ghostGridX === board[0].length - 1)) && ghost.direction !== 'LEFT') possibleDirections.push('RIGHT');
+                if (possibleDirections.length > 0) ghost.direction = possibleDirections[Math.floor(Math.random() * possibleDirections.length)];
+            }
+
+            if (ghost.direction === 'UP') ghost.position.y -= ghost.speed;
+            if (ghost.direction === 'DOWN') ghost.position.y += ghost.speed;
+            if (ghost.direction === 'LEFT') ghost.position.x -= ghost.speed;
+            if (ghost.direction === 'RIGHT') ghost.position.x += ghost.speed;
+
+            if (ghost.position.x >= BOARD_WIDTH) ghost.position.x = -TILE_SIZE;
+            else if (ghost.position.x <= -TILE_SIZE) ghost.position.x = BOARD_WIDTH;
+
+            const dx = pacman.position.x - ghost.position.x;
+            const dy = pacman.position.y - ghost.position.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance < TILE_SIZE - 4) {
+                if (ghost.mode === 'FRIGHTENED') {
+                    const points = ghostEatenPoints;
+                    setScore(score + points);
+                    const newPopup = { value: points, position: { ...ghost.position }, id: Date.now() };
+                    scorePopups.push(newPopup);
+                    setTimeout(() => { scorePopups = scorePopups.filter(p => p.id !== newPopup.id); }, 800);
+                    ghostEatenPoints *= 2;
+                    ghost.mode = 'EATEN';
+                    setTimeout(() => {
+                        ghost.position = { ...ghost.startPosition };
+                        ghost.mode = 'SCATTER';
+                    }, 3000);
+                } else if (gameState === 'playing') {
+                    handleDeath();
+                }
+            }
+        });
+
+        if (eatenDots >= totalDots && totalDots > 0 && gameState === 'playing') {
+            setGameState('levelComplete');
+            setTimeout(() => {
+                level++;
+                resetLevel();
+                setGameState('playing');
+            }, 3000);
+        }
+    };
+    
+    const gameLoop = () => {
+        if (gameState !== 'playing') return;
+        update();
+        draw();
+        // After update(), the state might have changed. Re-check before scheduling the next frame.
+        if (gameState === 'playing') {
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+    };
+
+    // --- EVENT HANDLERS ---
+    
+    const handleGameButton = () => {
+        switch (gameState) {
+            case 'start':
+                resetLevel(true);
+                setGameState('playing');
+                break;
+            case 'playing':
+                setGameState('paused');
+                break;
+            case 'paused':
+                setGameState('playing');
+                break;
+            case 'gameOver':
+                resetLevel(true);
+                setGameState('start');
+                setTimeout(draw, 100);
+                break;
+        }
+    };
+    
+    const handleKeyDown = (e) => {
+        if (gameState !== 'playing') return;
+        e.preventDefault();
+        if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') requestedDirection = 'UP';
+        if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') requestedDirection = 'DOWN';
+        if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') requestedDirection = 'LEFT';
+        if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') requestedDirection = 'RIGHT';
+    };
+
+    const handleTouchStart = (e) => {
+        if (gameState !== 'playing') return;
+        e.preventDefault();
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+    };
+
+    const handleTouchEnd = (e) => {
+        if (gameState !== 'playing' || touchStartX === 0) return;
+        e.preventDefault();
+        const touchEndX = e.changedTouches[0].clientX;
+        const touchEndY = e.changedTouches[0].clientY;
+
+        const diffX = touchEndX - touchStartX;
+        const diffY = touchEndY - touchStartY;
+        const swipeThreshold = 20; // Min distance for a swipe
+
+        if (Math.abs(diffX) > Math.abs(diffY)) {
+            // Horizontal swipe
+            if (Math.abs(diffX) > swipeThreshold) {
+                requestedDirection = diffX > 0 ? 'RIGHT' : 'LEFT';
+            }
+        } else {
+            // Vertical swipe
+            if (Math.abs(diffY) > swipeThreshold) {
+                requestedDirection = diffY > 0 ? 'DOWN' : 'UP';
+            }
+        }
+        
+        touchStartX = 0;
+        touchStartY = 0;
+    };
+
+    const handleResize = () => {
+        const parent = gameContainer.parentElement;
+        if (parent) {
+            const parentWidth = parent.clientWidth;
+            const availableWidth = parentWidth * 0.95;
+            const scale = Math.min(availableWidth / BOARD_WIDTH, 1);
+            gameContainer.style.transform = `scale(${scale})`;
+        }
+    };
+
+    // --- INITIALIZATION ---
+    gameButton.addEventListener('click', handleGameButton);
+    window.addEventListener('keydown', handleKeyDown);
+    gameContainer.addEventListener('touchstart', handleTouchStart, { passive: false });
+    gameContainer.addEventListener('touchend', handleTouchEnd, { passive: false });
+    window.addEventListener('resize', handleResize);
+    
+    resetLevel(true);
+    handleResize();
+    setTimeout(draw, 100);
+});
+</script>
+
+</body>
+</html>

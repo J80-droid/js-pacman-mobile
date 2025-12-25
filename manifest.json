@@ -1,0 +1,21 @@
+{
+    "name": "J's PAC-MAN | Premium Arcade Edition",
+    "short_name": "J's PAC-MAN",
+    "description": "The ultimate retro Pac-Man arcade experience with 10 unique levels, boss ghosts, and authentic 1980 AI.",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#000000",
+    "theme_color": "#ffff00",
+    "icons": [
+        {
+            "src": "/favicon.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "/favicon.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}
